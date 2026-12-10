@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#eeeadb"/>
+  <g fill="#3d3c38">
+    <rect y="318" width="512" height="4"/><rect y="352" width="512" height="4"/><rect y="386" width="512" height="4"/><rect y="420" width="512" height="4"/><rect y="454" width="512" height="4"/>
+    <rect x="254" y="318" width="5" height="140"/>
+  </g>
+  <text x="56" y="270" font-family="Helvetica Neue,Helvetica,Arial,sans-serif" font-weight="700" font-size="200" letter-spacing="-9" fill="#2a2927">Cm</text>
+</svg>

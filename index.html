@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>chart pad</title>
+<meta name="description" content="A scratch pad for typing quick chord charts.">
+<meta name="theme-color" content="#eeeadb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Chart Pad">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+/* The look is Chart Assistant's: one sheet of aged paper, letterpress ink, lower case,
+   printed words (Helvetica Neue Bold, set tight) standing on hairline rules, and the
+   small print pencilled in Futura. A choice not taken is a ghost of itself. */
+:root{
+  --paper:#eeeadb; --ink:#2a2927; --line:#3d3c38; --dim:#4f4d47; --ghost:rgba(42,41,39,.3); --ghost-over:rgba(42,41,39,.55); --red:#b03a2e;
+  --face:"Helvetica Neue",Helvetica,Arial,sans-serif;
+  --hand:Futura,"Century Gothic","Avenir Next",var(--face);
+  --nav-w:250px; --bar-h:50px;
+}
+*{box-sizing:border-box;border-radius:0}
+html{-webkit-text-size-adjust:100%;background:var(--paper)}
+body{margin:0;background:var(--paper);color:var(--ink);font:700 16px/1.3 var(--face);letter-spacing:-.025em;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+button,input,select{font:inherit;color:inherit;letter-spacing:inherit}
+input{-webkit-user-select:text;user-select:text}
+button{cursor:pointer}
+/* the paper: grain, and the yellowing of the edges */
+body::after{content:"";position:fixed;inset:0;z-index:100;pointer-events:none;
+  background:radial-gradient(ellipse at center,rgba(107,78,34,0) 45%,rgba(107,78,34,.11) 100%),
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .16 0 0 0 0 .15 0 0 0 .55 -.2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.33'/%3E%3C/svg%3E")}
+
+/* ---------- top line ---------- */
+header{position:sticky;top:0;z-index:20;height:calc(var(--bar-h) + env(safe-area-inset-top));padding:env(safe-area-inset-top) max(14px,env(safe-area-inset-right)) 0 max(14px,env(safe-area-inset-left));
+  display:flex;align-items:flex-end;gap:20px;background:var(--paper);border-bottom:1px solid var(--line)}
+.brand{white-space:nowrap;padding-bottom:5px}
+.push{margin-left:auto}
+.btn{height:34px;padding:0 0 5px;border:0;background:transparent;display:inline-flex;align-items:flex-end;white-space:nowrap;text-transform:lowercase;position:relative}
+.btn:hover::after,.btn:active::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--ink)}
+.btn:active::after{height:3px}
+.btn.choice:not(.on){color:var(--ghost)}
+.btn.choice:not(.on):hover{color:var(--ghost-over)}
+.btn.on:hover::after{display:none}
+.btn[hidden]{display:none}
+.group{display:inline-flex;align-items:flex-end;gap:14px}
+.group .btn{min-width:16px;justify-content:center}
+.group span{font:500 13px/1.3 var(--hand);letter-spacing:0;color:var(--dim);padding-bottom:6px}
+@media (max-width:600px){ .group span,.brand{display:none} header{gap:16px} }
+
+/* ---------- chart list ---------- */
+nav{position:fixed;z-index:30;top:0;bottom:0;left:0;width:min(var(--nav-w),86vw);background:var(--paper);border-right:1px solid var(--line);
+  padding:calc(env(safe-area-inset-top) + 10px) 0 calc(env(safe-area-inset-bottom) + 8px);
+  display:flex;flex-direction:column;transform:translateX(-100%);transition:transform .18s ease}
+body.nav nav{transform:none}
+nav>.btn{margin:0 14px 0 max(14px,env(safe-area-inset-left));align-self:flex-start}
+#scrim{position:fixed;inset:0;z-index:25;background:rgba(42,41,39,.3);display:none}
+body.nav #scrim{display:block}
+#list{flex:1;overflow:auto;margin-top:8px;border-top:1px solid var(--line)}
+#list button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:transparent;padding:10px 14px 4px max(14px,env(safe-area-inset-left));color:var(--ghost-over);text-transform:lowercase}
+#list button:hover,#list button.on{color:var(--ink)}
+#list b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#list small{font:500 12px/1.3 var(--hand);letter-spacing:0;color:var(--dim)}
+#list button:not(.on) small{opacity:.6}
+@media (min-width:960px){
+  nav{top:calc(var(--bar-h) + 1px);z-index:10}
+  body.nav #scrim{display:none}
+  body.nav main{margin-left:var(--nav-w)}
+}
+
+/* ---------- menu ---------- */
+#menu{position:fixed;z-index:40;top:calc(var(--bar-h) + env(safe-area-inset-top) + 6px);right:max(10px,env(safe-area-inset-right));width:230px;
+  background:var(--paper);border:1px solid var(--ink);padding:4px 0;text-transform:lowercase}
+#menu[hidden]{display:none}
+#menu button,#menu label{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:36px;padding:0 12px;border:0;background:transparent;text-align:left}
+#menu button:hover{background:var(--ink);color:var(--paper)}
+#menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+#menu select{border:1px solid var(--ink);background:var(--paper);padding:2px 6px;-webkit-appearance:none;appearance:none;text-align:center;text-align-last:center;min-width:44px}
+#menu .danger{color:var(--red)}
+#menu .danger:hover{background:var(--red);color:var(--paper)}
+#menu input[type=checkbox]{width:17px;height:17px;accent-color:var(--ink)}
+
+/* ---------- the page ---------- */
+main{padding:clamp(10px,2.5vw,28px) clamp(12px,3.5vw,44px) 130px;transition:margin .18s ease;min-height:calc(100vh - var(--bar-h))}
+.sheet{max-width:900px;margin:0 auto;position:relative}
+.sheet input{border:0;background:transparent;color:var(--ink);outline:0;margin:0}
+.sheet ::placeholder{color:var(--ghost);opacity:1}
+#title{display:block;width:100%;font:700 clamp(30px,5.4vw,44px)/1 var(--face);letter-spacing:-.035em;text-transform:lowercase;padding:14px 0 0;height:1.36em;border-bottom:1px solid var(--line)}
+#sub{display:block;width:100%;font:500 14px/1.3 var(--hand);letter-spacing:0;text-transform:lowercase;color:var(--dim);padding:7px 0 2px}
+#rows{container-type:inline-size;margin-top:clamp(8px,2vw,18px)}
+.row{margin-top:14px}
+.label{display:block;font:500 14px/1.3 var(--hand);letter-spacing:0;text-transform:lowercase;color:var(--dim)!important;padding:1px 0!important;min-width:3em;max-width:100%;margin:0 0 1px!important}
+.label:focus{box-shadow:0 1px 0 var(--ink)}
+.row.nolabel .label{display:none}
+.sys{display:flex;font-size:clamp(14px,calc(100cqw / var(--per,4) / 6.4),27px);--staffh:max(18px,1.05em)}
+.bar{flex:1 1 0;min-width:0;position:relative;display:flex;flex-direction:column}
+.chords{height:1.9em}
+.disp{position:absolute;left:0;right:0;top:0;height:1.9em;display:flex;align-items:center;gap:.15em;padding:0 .1em 0 .3em;pointer-events:none;font:700 1em/1 var(--face)}
+.disp>span{flex:1 1 0;min-width:0;white-space:nowrap}
+.disp .txt{font:500 .58em/1 var(--hand);letter-spacing:0;color:var(--dim);text-transform:lowercase}
+.disp .beat{color:var(--ghost)}
+.disp .sim{font-weight:500;text-align:center}
+.bar input{position:absolute;inset:0;width:100%;height:100%;font:700 1em/1 var(--face);color:transparent;caret-color:var(--ink);padding:0 .1em var(--staffh) .3em;scroll-margin:90px 0 130px}
+.bar input::selection{background:rgba(42,41,39,.18)}
+.bar input:focus{color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.bar.editing .disp{visibility:hidden}
+.staff{height:var(--staffh);position:relative;border:solid var(--line);border-width:1px 1px 1px 0}
+.staff::before{content:"";position:absolute;left:0;right:0;top:25%;height:25%;border:solid var(--line);border-width:1px 0}
+.staff::after{content:"";position:absolute;left:0;right:0;top:75%;border-top:1px solid var(--line)}
+.bar:first-child .staff{border-left-width:1px}
+/* a repeat sign: thick line, thin line, two dots (all borders, so they print) */
+.rep{display:none;position:absolute;top:0;bottom:0;left:0;width:16px;border-left:3.5px solid var(--ink)}
+.rep::before{content:"";position:absolute;left:2.5px;top:0;bottom:0;border-left:1px solid var(--ink)}
+.rep b{position:absolute;left:6.5px;top:calc(37.5% - 2px);width:0;height:0;border:2px solid var(--ink);border-radius:50%}
+.rep b+b{top:calc(62.5% - 2px)}
+.rep.e{left:auto;right:0;transform:scaleX(-1)}
+.bar.rs .rep.s,.bar.re .rep.e{display:block}
+
+/* without the staff: chords standing on a rule between bar lines, as Chart Assistant sets them */
+body.nostaff .sys{--staffh:0px;border-bottom:1px solid var(--line)}
+body.nostaff .staff{position:absolute;inset:.2em 0 0;height:auto;border-top:0;border-bottom:0;pointer-events:none}
+body.nostaff .staff::before,body.nostaff .staff::after{display:none}
+body.nostaff .chords,body.nostaff .disp{height:2.2em}
+body.nostaff .disp{align-items:flex-end;padding-bottom:.02em}
+body.nostaff .bar.rs .disp,body.nostaff .bar.rs input{padding-left:20px}
+body.nostaff .bar.re .disp,body.nostaff .bar.re input{padding-right:20px}
+
+#addline{display:inline-flex;margin:20px 0 0;color:var(--ghost)}
+#addline:hover{color:var(--ink)}
+
+/* ---------- pencil: drawn over the page, x across the sheet's width, y in points down it ---------- */
+#ink{position:absolute;left:0;top:0;width:100%;height:1000px;overflow:visible;pointer-events:none;z-index:5}
+#ink path{fill:none;stroke:var(--ink);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+body.draw main{touch-action:none;cursor:crosshair}
+body.draw .sheet input,body.draw #addline{pointer-events:none}
+
+/* ---------- editing strip (sits on top of the keyboard on phones) ---------- */
+#strip{position:fixed;z-index:15;left:0;right:0;bottom:0;display:none;align-items:flex-end;gap:20px;overflow-x:auto;background:var(--paper);border-top:1px solid var(--line);
+  padding:6px max(14px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+body.editing #strip{display:flex}
+body.kb #strip{padding-bottom:8px}
+#strip .btn{flex:none}
+#strip .sep{flex:none;width:1px;height:24px;background:var(--line)}
+#strip .hint{margin-left:auto;font:500 13px/1.3 var(--hand);letter-spacing:0;color:var(--dim);white-space:nowrap;padding:0 0 5px 12px}
+kbd{font:inherit;color:var(--ink);border-bottom:1px solid var(--ink)}
+@media (pointer:coarse){ #strip .btn{height:40px;min-width:28px;justify-content:center} #strip .hint{display:none} }
+@media (min-width:960px){ body.nav #strip{left:calc(var(--nav-w) + 1px)} }
+
+#toast{position:fixed;z-index:50;left:50%;bottom:76px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:8px 14px;display:flex;gap:16px;align-items:baseline;max-width:92vw;text-transform:lowercase}
+#toast[hidden]{display:none}
+#toast button{border:0;border-bottom:2px solid var(--paper);background:transparent;color:var(--paper);padding:0}
+
+/* ---------- on paper / in the pdf ---------- */
+@page{margin:13mm}
+@media print{
+  header,nav,#scrim,#menu,#strip,#toast,#addline,body::after{display:none!important}
+  html,body{background:#fff}
+  main{padding:0;margin:0!important;min-height:0}
+  /* the page is always set 900 wide and scaled to the paper, so what was pencilled on it stays where it was put */
+  .sheet{width:900px;max-width:none;margin:0;zoom:.76}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .sheet ::placeholder{color:transparent}
+  .row{break-inside:avoid}
+  #sub.empty{display:none}
+  .bar input{color:transparent!important;box-shadow:none!important}
+  .bar.editing .disp{visibility:visible}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <button class="btn" id="navBtn" title="Your charts">charts</button>
+  <div class="brand">chart pad</div>
+  <div class="group push" title="Transpose the whole chart a half step">
+    <span>transpose</span>
+    <button class="btn" id="trDown" aria-label="Transpose down a half step">&minus;</button>
+    <button class="btn" id="trUp" aria-label="Transpose up a half step">+</button>
+  </div>
+  <button class="btn choice" id="drawBtn" title="Draw on the page with the mouse or a finger. An Apple Pencil always draws.">draw</button>
+  <button class="btn" id="undoInk" title="Take back the last pencil stroke" hidden>undo</button>
+  <button class="btn" id="pdfBtn">save pdf</button>
+  <button class="btn" id="menuBtn">more</button>
+</header>
+
+<nav aria-label="Charts">
+  <button class="btn" id="newBtn">new chart</button>
+  <div id="list"></div>
+</nav>
+<div id="scrim"></div>
+
+<div id="menu" hidden>
+  <label>bars per line
+    <select id="perSel"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option></select>
+  </label>
+  <label>staff lines <input type="checkbox" id="staffChk"></label>
+  <hr>
+  <button data-act="clearInk">clear the drawing</button>
+  <button data-act="del" class="danger">delete this chart</button>
+</div>
+
+<main>
+  <div class="sheet">
+    <input id="title" placeholder="song title" autocomplete="off" spellcheck="false" enterkeyhint="next" aria-label="Song title">
+    <input id="sub" placeholder="artist · key · tempo" autocomplete="off" spellcheck="false" enterkeyhint="next" aria-label="Details">
+    <div id="rows"></div>
+    <button class="btn" id="addline">add line</button>
+    <svg id="ink" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg>
+  </div>
+</main>
+
+<div id="strip">
+  <button class="btn" data-s="prev" tabindex="-1" aria-label="Previous bar">&lt;</button>
+  <button class="btn" data-s="next" tabindex="-1">next bar &gt;</button>
+  <i class="sep"></i>
+  <button class="btn" data-s="rs" tabindex="-1" title="Start repeat">|:</button>
+  <button class="btn" data-s="re" tabindex="-1" title="End repeat">:|</button>
+  <button class="btn" data-s="sim" tabindex="-1" title="Repeat the previous bar">%</button>
+  <i class="sep"></i>
+  <button class="btn" data-s="label" tabindex="-1" title="Name this line (verse, bridge, 1…)">label</button>
+  <button class="btn" data-s="ins" tabindex="-1" title="Insert a line below">add line</button>
+  <button class="btn" data-s="rm" tabindex="-1" title="Delete this line">delete line</button>
+  <span class="hint"><kbd>space</kbd> next chord &nbsp; <kbd>tab</kbd> next bar &nbsp; <kbd>.</kbd> empty beat</span>
+</div>
+
+<div id="toast" hidden><span></span><button hidden>undo</button></div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const LS = 'chartpad.v1';
+const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.pad;   // the Mac app
+const uid = () => Math.random().toString(36).slice(2, 10);
+const emptyRow = per => ({ label: '', bars: Array(per).fill('') });
+
+function newChart() {
+  return { id: uid(), title: '', sub: '', per: 4, rows: Array.from({ length: 6 }, () => emptyRow(4)), ink: [], updated: Date.now() };
+}
+function sampleChart() {
+  const r = (label, ...bars) => ({ label, bars });
+  return { id: uid(), title: 'Sunset Tower sketch', sub: 'typed up from the hotel notepad: change it or delete it', per: 4, ink: [], updated: Date.now(), rows: [
+    r('1', 'D G', 'E A', 'D G', 'C'),
+    r('2', '|: D Gmin', 'D G7', 'C D', 'E A'),
+    r('', 'D G7', 'E7 A', 'Amin D7', 'D G :|'),
+    r('', 'Gmin C7', 'F', 'Gmin C7', 'F'),
+    r('', 'Amin D7', 'G Ab', 'Amin', 'D G'),
+    r('1, up a step', 'E Amin', 'E A7', 'D E', 'F# B'),
+    r('', 'E A7', 'F# B', 'Bmin E7', 'E A'),
+    r('out', 'D G', 'E A', 'D E7', 'A D'),
+  ] };
+}
+
+/* ---------- what is kept ---------- */
+let S = (() => {
+  try { const s = JSON.parse(localStorage.getItem(LS)); if (s && Array.isArray(s.charts) && s.charts.length) return s; } catch (e) {}
+  return { charts: [sampleChart()], cur: null, staff: true };
+})();
+S.charts = S.charts.map(cleanChart).filter(Boolean);
+if (!S.charts.length) S.charts = [newChart()];
+const cur = () => S.charts.find(c => c.id === S.cur) || (S.cur = S.charts[0].id, S.charts[0]);
+
+let saveT;
+function save(now) {
+  clearTimeout(saveT);
+  const go = () => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { toast('could not save: storage is full or blocked'); } };
+  now ? go() : (saveT = setTimeout(go, 250));
+}
+function touch() { cur().updated = Date.now(); save(); }
+addEventListener('pagehide', () => save(true));
+document.addEventListener('visibilitychange', () => document.hidden && save(true));
+
+function cleanChart(o) {
+  if (!o || typeof o !== 'object' || !Array.isArray(o.rows)) return null;
+  const str = (v, n) => String(v == null ? '' : v).slice(0, n);
+  const per = Math.min(8, Math.max(1, parseInt(o.per) || 4));
+  const rows = o.rows.slice(0, 400).filter(r => r && Array.isArray(r.bars)).map(r => ({ label: str(r.label, 60), bars: r.bars.slice(0, 16).map(b => str(b, 80)) }));
+  rows.forEach(r => { if (!r.bars.length) r.bars = Array(per).fill(''); });
+  if (!rows.length) rows.push(emptyRow(per));
+  const ink = (Array.isArray(o.ink) ? o.ink : []).filter(s => Array.isArray(s) && s.length >= 2 && s.every(n => typeof n === 'number' && isFinite(n))).slice(0, 5000);
+  return { id: str(o.id, 20) || uid(), title: str(o.title, 200), sub: str(o.sub, 200), per, rows, ink, updated: +o.updated || Date.now() };
+}
+
+/* ---------- reading what was typed ---------- */
+const CH = /^([A-Ga-g])([b#♭♯]?)((?:maj|min|mi|ma|m|M|dim|aug|sus|add|alt|omit|no|\d+|[b#♭♯+\-°øo^Δ()]|\/(?![A-Ga-g][b#♭♯]?$))*)(?:\/([A-Ga-g])([b#♭♯]?))?$/;
+const QUAL = /^(?:maj|min|mi|ma|m|M|dim|aug|sus|add|alt|omit|no|\d+|[b#♭♯+\-°øo^Δ()])+$/;
+function chordMatch(tok) {
+  if (/^[a-g]/.test(tok) && /^(dim|aug|add|alt|b\d)/.test(tok)) return null;   // "dim", "b9"… say what kind of chord, they are not chords
+  return CH.exec(tok);
+}
+function parseBar(raw) {
+  let t = raw.trim(), rs = false, re = false;
+  if (/:\|+$/.test(t)) { re = true; t = t.replace(/\s*:\|+$/, ''); }
+  if (/^\|+:/.test(t)) { rs = true; t = t.replace(/^\|+:\s*/, ''); }
+  const items = [];
+  for (const tok of t.replace(/[,|]/g, ' ').split(/\s+/).filter(Boolean)) {
+    const m = chordMatch(tok), last = items[items.length - 1];
+    if (m) items.push({ t: 'chord', root: m[1].toUpperCase(), acc: m[2], qual: m[3], bass: m[4] ? m[4].toUpperCase() : '', bacc: m[5] || '' });
+    else if (tok === '%') items.push({ t: 'sim' });
+    else if (tok === '.' || tok === '/') items.push({ t: 'beat', s: tok });
+    else if (last && last.t === 'chord' && !last.bass && QUAL.test(tok) && !/^(x\d+|\d+x)$/i.test(tok)) last.qual += tok;   // "C min" is Cmin
+    else items.push({ t: 'text', s: tok });
+  }
+  return { rs, re, items };
+}
+const acc = a => a === 'b' || a === '♭' ? 'b' : a ? '#' : '';
+function paint(barEl, raw) {
+  const p = parseBar(raw), disp = barEl.querySelector('.disp');
+  barEl.classList.toggle('rs', p.rs); barEl.classList.toggle('re', p.re);
+  disp.textContent = '';
+  for (const it of p.items) {
+    const s = document.createElement('span');
+    if (it.t === 'chord') s.textContent = it.root + acc(it.acc) + it.qual + (it.bass ? '/' + it.bass + acc(it.bacc) : '');
+    else if (it.t === 'sim') { s.className = 'sim'; s.textContent = '%'; }
+    else if (it.t === 'beat') { s.className = 'beat'; s.textContent = it.s === '/' ? '/' : ''; }
+    else { s.className = 'txt'; s.textContent = it.s; }
+    disp.append(s);
+  }
+}
+const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }, NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const trNote = (l, a, n) => NAMES[(((SEMI[l.toUpperCase()] + (a === 'b' || a === '♭' ? -1 : a ? 1 : 0) + n) % 12) + 12) % 12];
+function trBar(raw, n) {
+  return raw.replace(/[^\s,|:]+/g, tok => { const m = chordMatch(tok); return m ? trNote(m[1], m[2], n) + m[3] + (m[4] ? '/' + trNote(m[4], m[5], n) : '') : tok; });
+}
+
+/* ---------- the page ---------- */
+const rowsEl = $('#rows'), titleEl = $('#title'), subEl = $('#sub'), sheet = $('.sheet'), mainEl = $('main'), inkEl = $('#ink');
+const inputAttrs = el => { el.autocomplete = 'off'; el.spellcheck = false; el.setAttribute('autocapitalize', 'off'); el.setAttribute('autocorrect', 'off'); };
+function fitLabel(l) { l.style.width = `calc(${(Math.max(1, l.value.length) * 0.62 + 1).toFixed(1)}em + 8px)`; }
+const setDocTitle = () => document.title = ((cur().title || 'untitled') + ' · chart pad').toLowerCase();
+
+function render() {
+  const c = cur();
+  titleEl.value = c.title; subEl.value = c.sub;
+  subEl.classList.toggle('empty', !c.sub.trim());
+  rowsEl.style.setProperty('--per', c.per);
+  rowsEl.textContent = '';
+  c.rows.forEach((row, r) => {
+    const rowEl = document.createElement('div'); rowEl.className = 'row' + (row.label ? '' : ' nolabel');
+    const lab = document.createElement('input'); lab.className = 'label'; lab.value = row.label; lab.dataset.r = r; lab.enterKeyHint = 'next'; lab.setAttribute('aria-label', 'Line label'); inputAttrs(lab); fitLabel(lab);
+    const sys = document.createElement('div'); sys.className = 'sys';
+    row.bars.forEach((raw, b) => {
+      const bar = document.createElement('div'); bar.className = 'bar';
+      bar.innerHTML = '<div class="chords"></div><div class="disp"></div><div class="staff"><i class="rep s"><b></b><b></b></i><i class="rep e"><b></b><b></b></i></div>';
+      const inp = document.createElement('input'); inp.className = 'b'; inp.value = raw; inp.dataset.r = r; inp.dataset.b = b; inp.enterKeyHint = 'next';
+      inp.setAttribute('aria-label', `Line ${r + 1}, bar ${b + 1}`); inputAttrs(inp);
+      bar.append(inp); paint(bar, raw); sys.append(bar);
+    });
+    rowEl.append(lab, sys); rowsEl.append(rowEl);
+  });
+  $('#perSel').value = c.per;
+  setDocTitle(); renderInk(); renderList();
+}
+function renderList() {
+  const list = $('#list'); list.textContent = '';
+  [...S.charts].sort((a, b) => b.updated - a.updated).forEach(c => {
+    const b = document.createElement('button'); b.dataset.id = c.id; if (c.id === S.cur) b.className = 'on';
+    const t = document.createElement('b'); t.textContent = c.title || 'untitled';
+    const d = document.createElement('small'); d.textContent = new Date(c.updated).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    b.append(t, d); list.append(b);
+  });
+}
+function applyPrefs() { document.body.classList.toggle('nostaff', !S.staff); $('#staffChk').checked = !!S.staff; }
+
+/* ---------- getting about ---------- */
+let pos = { r: 0, b: 0 };
+const barInput = (r, b) => rowsEl.querySelector(`input.b[data-r="${r}"][data-b="${b}"]`);
+function focusBar(r, b, atStart) {
+  const i = barInput(r, b); if (!i) return;
+  i.focus(); const n = atStart ? 0 : i.value.length; try { i.setSelectionRange(n, n); } catch (e) {}
+  i.scrollIntoView({ block: 'nearest' });
+}
+function move(dir, atStart) {
+  const c = cur(); let { r, b } = pos; b += dir;
+  if (b >= c.rows[r].bars.length) { r++; b = 0; }
+  else if (b < 0) { r--; if (r < 0) { subEl.focus(); return; } b = c.rows[r].bars.length - 1; }
+  if (r >= c.rows.length) { c.rows.push(emptyRow(c.per)); touch(); render(); }
+  focusBar(r, b, atStart);
+}
+function setBar(r, b, v) {
+  cur().rows[r].bars[b] = v; touch();
+  const i = barInput(r, b); if (i) { i.value = v; paint(i.parentNode, v); }
+}
+
+rowsEl.addEventListener('input', e => {
+  const t = e.target, c = cur();
+  if (t.classList.contains('b')) { c.rows[t.dataset.r].bars[t.dataset.b] = t.value; paint(t.parentNode, t.value); touch(); }
+  else if (t.classList.contains('label')) { c.rows[t.dataset.r].label = t.value; fitLabel(t); touch(); }
+});
+rowsEl.addEventListener('keydown', e => {
+  const t = e.target; if (e.isComposing) return;
+  if (t.classList.contains('label')) {
+    if (e.key === 'Enter' || e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) { e.preventDefault(); focusBar(+t.dataset.r, 0); }
+    return;
+  }
+  if (!t.classList.contains('b')) return;
+  const v = t.value, a = t.selectionStart, z = t.selectionEnd, r = +t.dataset.r, b = +t.dataset.b;
+  pos = { r, b };
+  if (e.key === 'Tab' || e.key === 'Enter') { e.preventDefault(); move(e.shiftKey ? -1 : 1); }
+  else if (e.key === '|') {
+    if (a === 0) return;                                             // "|:" starts a repeat
+    if (v[a - 1] === ':') { setTimeout(() => move(1)); return; }     // ":|" ends one, then on to the next bar
+    e.preventDefault(); move(1);
+  }
+  else if (e.key === 'Backspace' && !v) { e.preventDefault(); move(-1); }
+  else if (e.key === 'ArrowLeft' && a === 0 && z === 0) { e.preventDefault(); move(-1); }
+  else if (e.key === 'ArrowRight' && a === v.length && z === v.length) { e.preventDefault(); move(1, true); }
+  else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    const c = cur(), nr = r + (e.key === 'ArrowUp' ? -1 : 1); e.preventDefault();
+    if (nr < 0) subEl.focus(); else if (nr < c.rows.length) focusBar(nr, Math.min(b, c.rows[nr].bars.length - 1));
+  }
+});
+document.addEventListener('focusin', e => {
+  const t = e.target, isBar = t.classList && t.classList.contains('b'), isLab = t.classList && t.classList.contains('label');
+  if (isBar) { pos = { r: +t.dataset.r, b: +t.dataset.b }; t.parentNode.classList.add('editing'); }
+  if (isLab) pos = { r: +t.dataset.r, b: 0 };
+  document.body.classList.toggle('editing', isBar || isLab);
+  if (isBar || isLab) placeStrip();
+});
+document.addEventListener('focusout', e => {
+  const t = e.target; if (!t.classList) return;
+  if (t.classList.contains('b')) t.parentNode.classList.remove('editing');
+  if (t.classList.contains('label') && !t.value.trim()) { t.value = ''; cur().rows[t.dataset.r].label = ''; t.parentNode.classList.add('nolabel'); save(); }
+  setTimeout(() => { const a = document.activeElement; if (!a || !a.classList || !(a.classList.contains('b') || a.classList.contains('label'))) document.body.classList.remove('editing'); }, 60);
+});
+
+titleEl.addEventListener('input', () => { cur().title = titleEl.value; touch(); renderList(); setDocTitle(); });
+subEl.addEventListener('input', () => { cur().sub = subEl.value; subEl.classList.toggle('empty', !subEl.value.trim()); touch(); });
+titleEl.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); subEl.focus(); } });
+subEl.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); focusBar(0, 0); } else if (e.key === 'ArrowUp') { e.preventDefault(); titleEl.focus(); } });
+$('#addline').onclick = () => { const c = cur(); c.rows.push(emptyRow(c.per)); touch(); render(); focusBar(c.rows.length - 1, 0); };
+
+/* ---------- the strip under the bar in hand ---------- */
+const strip = $('#strip');
+strip.addEventListener('mousedown', e => e.preventDefault());   // the bar keeps the caret (and the phone keeps its keyboard up)
+strip.addEventListener('click', e => {
+  const btn = e.target.closest('[data-s]'); if (!btn) return;
+  const c = cur(), { r, b } = pos, act = btn.dataset.s;
+  if (!c.rows[r]) return;
+  const raw = c.rows[r].bars[b] || '';
+  if (act === 'prev') move(-1);
+  else if (act === 'next') move(1);
+  else if (act === 'rs') { setBar(r, b, /^\s*\|+:/.test(raw) ? raw.replace(/^\s*\|+:\s*/, '') : '|: ' + raw.trimStart()); focusBar(r, b); }
+  else if (act === 're') { setBar(r, b, /:\|+\s*$/.test(raw) ? raw.replace(/\s*:\|+\s*$/, '') : raw.trimEnd() + ' :|'); focusBar(r, b); }
+  else if (act === 'sim') { setBar(r, b, '%'); move(1); }
+  else if (act === 'label') { const l = rowsEl.querySelector(`.label[data-r="${r}"]`); l.parentNode.classList.remove('nolabel'); l.focus(); l.select(); }
+  else if (act === 'ins') { c.rows.splice(r + 1, 0, emptyRow(c.per)); touch(); render(); focusBar(r + 1, 0); }
+  else if (act === 'rm') {
+    const snap = JSON.stringify(c.rows);
+    c.rows.splice(r, 1); if (!c.rows.length) c.rows.push(emptyRow(c.per));
+    touch(); render(); focusBar(Math.min(r, c.rows.length - 1), 0);
+    toast('line deleted', () => { c.rows = JSON.parse(snap); touch(); render(); });
+  }
+});
+const vv = window.visualViewport;
+function placeStrip() {
+  if (!vv) return;
+  const gap = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+  strip.style.bottom = gap + 'px'; document.body.classList.toggle('kb', gap > 40);
+}
+if (vv) { vv.addEventListener('resize', placeStrip); vv.addEventListener('scroll', placeStrip); }
+
+/* ---------- pencil ---------- */
+// An Apple Pencil always draws (a finger still scrolls and taps); DRAW lets a mouse or a finger draw too.
+// A stroke is [x, y, x, y, …]: x in thousandths of the sheet's width, y in points from its top.
+let drawOn = false, stroke = null;
+function pathD(p) {
+  let s = `M${p[0]} ${p[1]}`;
+  if (p.length <= 2) return s + 'l.01 0';
+  for (let i = 2; i < p.length - 2; i += 2) s += `Q${p[i]} ${p[i + 1]} ${((p[i] + p[i + 2]) / 2).toFixed(1)} ${((p[i + 1] + p[i + 3]) / 2).toFixed(1)}`;
+  return s + `L${p[p.length - 2]} ${p[p.length - 1]}`;
+}
+function inkPath(pts) { const el = document.createElementNS('http://www.w3.org/2000/svg', 'path'); el.setAttribute('d', pathD(pts)); inkEl.append(el); return el; }
+function renderInk() { inkEl.textContent = ''; cur().ink.forEach(inkPath); $('#undoInk').hidden = !cur().ink.length; }
+function inkPoint(e) { const r = sheet.getBoundingClientRect(); return [+((e.clientX - r.left) / r.width * 1000).toFixed(1), +(e.clientY - r.top).toFixed(1)]; }
+function setDraw(on) { drawOn = on; document.body.classList.toggle('draw', on); $('#drawBtn').classList.toggle('on', on); if (on && document.activeElement) document.activeElement.blur(); }
+$('#drawBtn').onclick = () => setDraw(!drawOn);
+$('#undoInk').onclick = () => { cur().ink.pop(); touch(); renderInk(); };
+
+mainEl.addEventListener('pointerdown', e => {
+  if (!(e.pointerType === 'pen' || drawOn) || e.button > 0 || stroke) return;
+  if (!drawOn && e.target.closest('button')) return;
+  e.preventDefault();
+  const pts = inkPoint(e);
+  stroke = { id: e.pointerId, pts, el: inkPath(pts) };
+  try { mainEl.setPointerCapture(e.pointerId); } catch (err) {}
+});
+mainEl.addEventListener('pointermove', e => {
+  if (!stroke || e.pointerId !== stroke.id) return;
+  const p = stroke.pts, w = sheet.getBoundingClientRect().width / 1000;
+  for (const ev of (e.getCoalescedEvents && e.getCoalescedEvents().length ? e.getCoalescedEvents() : [e])) {
+    const [x, y] = inkPoint(ev), dx = (x - p[p.length - 2]) * w, dy = y - p[p.length - 1];
+    if (dx * dx + dy * dy >= 1) p.push(x, y);
+  }
+  stroke.el.setAttribute('d', pathD(p));
+});
+function endStroke(e) {
+  if (!stroke || e.pointerId !== stroke.id) return;
+  cur().ink.push(stroke.pts); stroke = null; touch(); $('#undoInk').hidden = false;
+}
+mainEl.addEventListener('pointerup', endStroke);
+mainEl.addEventListener('pointercancel', endStroke);
+// the pencil must not scroll the page, nor have its handwriting turned into type
+const stylus = e => drawOn || [...e.touches].some(t => t.touchType === 'stylus');
+mainEl.addEventListener('touchstart', e => { if (stylus(e) && !(!drawOn && e.target.closest('button'))) e.preventDefault(); }, { passive: false });
+mainEl.addEventListener('touchmove', e => { if (stroke || stylus(e)) e.preventDefault(); }, { passive: false });
+
+/* ---------- top line, menu, the list of charts ---------- */
+function transpose(n) {
+  const c = cur(), snap = JSON.stringify(c.rows);
+  c.rows.forEach(row => row.bars = row.bars.map(x => trBar(x, n)));
+  touch(); render();
+  toast(n > 0 ? 'up a half step' : 'down a half step', () => { c.rows = JSON.parse(snap); touch(); render(); });
+}
+$('#trUp').onclick = () => transpose(1);
+$('#trDown').onclick = () => transpose(-1);
+
+// SAVE PDF: the Mac app writes the file itself; in a browser the print sheet does it (Save as PDF, or Share on an iPad).
+function pdfName() { if (document.activeElement) document.activeElement.blur(); return cur().title || 'chart'; }
+function savePdf() { pdfName(); if (native) native.postMessage({ cmd: 'pdf' }); else setTimeout(() => window.print(), 50); }
+$('#pdfBtn').onclick = savePdf;
+
+const wide = () => matchMedia('(min-width:960px)').matches;
+const setNav = on => { document.body.classList.toggle('nav', on); if (wide()) { S.navOpen = on; save(); } };
+$('#navBtn').onclick = () => setNav(!document.body.classList.contains('nav'));
+$('#scrim').onclick = () => setNav(false);
+function open(id) { S.cur = id; save(); render(); if (!wide()) setNav(false); scrollTo(0, 0); }
+$('#list').addEventListener('click', e => { const b = e.target.closest('button'); if (b) open(b.dataset.id); });
+function addChart() { const c = newChart(); S.charts.push(c); setDraw(false); open(c.id); titleEl.focus(); }
+$('#newBtn').onclick = addChart;
+
+const menu = $('#menu');
+$('#menuBtn').onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; };
+document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) menu.hidden = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { menu.hidden = true; setDraw(false); if (!wide()) setNav(false); } });
+$('#staffChk').onchange = e => { S.staff = e.target.checked; applyPrefs(); save(); };
+$('#perSel').onchange = e => { reflow(cur(), +e.target.value); touch(); render(); };
+
+function reflow(c, per) {   // the same bars, a different number to the line; a named line still starts a line
+  const out = []; let sec = null;
+  const flush = () => {
+    if (!sec) return;
+    const bars = sec.bars; while (bars.length && !bars[bars.length - 1].trim()) bars.pop();
+    for (let i = 0, n = Math.max(1, Math.ceil(bars.length / per)); i < n; i++) {
+      const chunk = bars.slice(i * per, (i + 1) * per); while (chunk.length < per) chunk.push('');
+      out.push({ label: i ? '' : sec.label, bars: chunk });
+    }
+  };
+  c.rows.forEach(row => { if (row.label || !sec) { flush(); sec = { label: row.label, bars: [] }; } sec.bars.push(...row.bars); });
+  flush(); c.per = per; c.rows = out;
+}
+
+menu.addEventListener('click', e => {
+  const act = e.target.closest('[data-act]'); if (!act) return;
+  menu.hidden = true; const c = cur();
+  if (act.dataset.act === 'clearInk') {
+    if (!c.ink.length) return;
+    const snap = c.ink; c.ink = []; touch(); renderInk();
+    toast('drawing cleared', () => { c.ink = snap; touch(); renderInk(); });
+  } else if (act.dataset.act === 'del') {
+    if (!confirm('Delete "' + (c.title || 'untitled') + '"? It can\'t be brought back.')) return;
+    S.charts = S.charts.filter(x => x.id !== c.id); if (!S.charts.length) S.charts.push(newChart());
+    open([...S.charts].sort((a, b) => b.updated - a.updated)[0].id);
+  }
+});
+
+let toastT;
+function toast(msg, undo) {
+  const t = $('#toast'), b = t.querySelector('button');
+  t.querySelector('span').textContent = msg; b.hidden = !undo; b.onclick = () => { t.hidden = true; undo(); };
+  t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, undo ? 6000 : 2600);
+}
+
+/* ---------- begin ---------- */
+if (wide() && S.navOpen !== false) document.body.classList.add('nav');
+applyPrefs(); render();
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
